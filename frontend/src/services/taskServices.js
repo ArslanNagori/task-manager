@@ -1,18 +1,47 @@
-import axios from "axios";
-const apiUrl = process.env.REACT_APP_BACKEND_URL //"http://localhost:8080/api/tasks";
-console.log(apiUrl)
+const apiUrl = "/api/tasks";
+
+async function request(path, options = {}) {
+    const response = await fetch(path, {
+        ...options,
+        headers: {
+            "Content-Type": "application/json",
+            ...options.headers,
+        },
+    });
+
+    if (!response.ok) {
+        let message = "The request failed";
+        try {
+            const body = await response.json();
+            message = body.message || message;
+        } catch {
+            // Keep the generic message if the response is not JSON.
+        }
+        throw new Error(message);
+    }
+
+    if (response.status === 204) return null;
+    return response.json();
+}
+
 export function getTasks() {
-    return axios.get(apiUrl);
+    return request(apiUrl);
 }
 
 export function addTask(task) {
-    return axios.post(apiUrl, task);
+    return request(apiUrl, {
+        method: "POST",
+        body: JSON.stringify(task),
+    });
 }
 
 export function updateTask(id, task) {
-    return axios.put(apiUrl + "/" + id, task);
+    return request(`${apiUrl}/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(task),
+    });
 }
 
 export function deleteTask(id) {
-    return axios.delete(apiUrl + "/" + id);
+    return request(`${apiUrl}/${id}`, { method: "DELETE" });
 }

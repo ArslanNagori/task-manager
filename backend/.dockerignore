@@ -3,6 +3,14 @@ logs
 *.log
 npm-debug.log*
 
+# Dependencies and local environment
+node_modules
+.env
+
+# Git metadata
+.git
+.gitignore
+
 # Runtime data
 pids
 *.pid
@@ -10,7 +18,6 @@ pids
 *.pid.lock
 
 # Directory used by npm
-node_modules
 npm-debug.log
 
 # Directory used by yarn
