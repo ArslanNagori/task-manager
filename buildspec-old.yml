@@ -1,0 +1,63 @@
+version: 0.2
+
+# Environment variables to set in the CodeBuild project:
+#   REGION, ECR_REPO, S3_BUCKET, CODEDEPLOY_KEY, CODEDEPLOY_APP, CODEDEPLOY_GROUP,
+#   FRONTEND_BUCKET, CF_DIST_ID
+# "Privileged" mode must be ON (docker build).
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+
+  pre_build:
+    commands:
+      - echo "HEAD_REF=$CODEBUILD_WEBHOOK_HEAD_REF"
+      - echo "BASE_REF=$CODEBUILD_WEBHOOK_BASE_REF"
+      - echo "SOURCE_VERSION=$CODEBUILD_SOURCE_VERSION"
+      - echo "Logging in to ECR..."
+      - ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+      - REGISTRY=$ACCOUNT_ID.dkr.ecr.$REGION.amazonaws.com
+      - IMAGE_URI=$REGISTRY/$ECR_REPO:build-$CODEBUILD_BUILD_NUMBER
+      - aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin $REGISTRY
+
+  build:
+    commands:
+      - echo "Building frontend..."
+      - cd frontend && npm ci && npm run build && cd ..
+      - echo "Uploading frontend to S3..."
+      - aws s3 sync frontend/dist s3://$FRONTEND_BUCKET --delete
+      - echo "Clearing CloudFront cache..."
+      - aws cloudfront create-invalidation --distribution-id $CF_DIST_ID --paths "/*"
+      - echo "Building and pushing backend image..."
+      - docker build -t $IMAGE_URI ./backend
+      - docker push $IMAGE_URI
+      - echo "Preparing deployment package..."
+      - mkdir codedeploy-artifact
+      - cp appspec.yml codedeploy-artifact/
+      - cp deploy.sh codedeploy-artifact/
+      - cp validate.sh codedeploy-artifact/
+      - sed -i 's/\r$//' codedeploy-artifact/deploy.sh codedeploy-artifact/validate.sh
+      - chmod +x codedeploy-artifact/deploy.sh codedeploy-artifact/validate.sh
+      - echo "IMAGE_URI=$IMAGE_URI" > codedeploy-artifact/image.env
+      - cd codedeploy-artifact && zip -r ../codedeploy-artifact.zip . && cd ..
+      - echo "Uploading package to S3..."
+      - aws s3 cp codedeploy-artifact.zip s3://$S3_BUCKET/$CODEDEPLOY_KEY
+
+  post_build:
+    commands:
+      - |
+        if [ "$CODEBUILD_BUILD_SUCCEEDING" = "1" ]; then
+          echo "Triggering CodeDeploy..."
+          DEPLOY_ID=$(aws deploy create-deployment --application-name $CODEDEPLOY_APP --deployment-group-name $CODEDEPLOY_GROUP --s3-location bucket=$S3_BUCKET,key=$CODEDEPLOY_KEY,bundleType=zip --deployment-config-name CodeDeployDefault.AllAtOnce --description "Triggered after CodeBuild upload" --region $REGION --query "deploymentId" --output text)
+          echo "Deployment started with ID $DEPLOY_ID"
+          aws deploy wait deployment-successful --deployment-id $DEPLOY_ID --region $REGION
+          echo "CodeDeploy finished successfully!"
+        else
+          echo "Build failed, skipping deployment."
+          exit 1
+        fi
+
+artifacts:
+  files:
+    - codedeploy-artifact.zip
