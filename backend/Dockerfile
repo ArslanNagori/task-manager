@@ -1,5 +1,5 @@
 # Use the official Node.js 22 image as a base image
-FROM node:22-alpine
+FROM public.ecr.aws/docker/library/node:22-alpine
 
 # Set the working directory in the container
 WORKDIR /app
