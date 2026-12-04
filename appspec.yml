@@ -1,0 +1,12 @@
+version: 0.0
+os: linux
+
+hooks:
+  AfterInstall:
+    - location: deploy.sh
+      timeout: 300
+      runas: root
+  ValidateService:
+    - location: validate.sh
+      timeout: 120
+      runas: root
