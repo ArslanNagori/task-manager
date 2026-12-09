@@ -340,14 +340,36 @@ task-manager/
 git clone https://github.com/ArslanNagori/task-manager.git
 cd task-manager
 docker compose up -d --build
+docker compose ps
 ```
 
-Open `http://localhost` (or your server's IP). Stop with `docker compose down`.
+6. Open `http://<EC2-PUBLIC-IP>`.
 
----
+This practice setup uses MongoDB inside Docker. For a more production-like AWS setup, replace that container with Amazon DocumentDB or MongoDB Atlas and pass its connection URI as `MONGO_URI`.
+
+## AWS upgrade path
+
+- Put the EC2 instance behind an Application Load Balancer.
+- Add HTTPS with ACM and Route 53.
+- Run the containers in ECS on Fargate using the same Dockerfiles.
+- Store database credentials in AWS Secrets Manager or ECS secrets.
+- Store MongoDB data in Amazon EBS or use a managed database.
+- Add CloudWatch alarms, container logs, and a `/api/health` target check.
+
+## Load testing
+
+With Locust:
+
+```bash
+pip install locust
+locust -f load_test/locustfile.py --host http://localhost:8080
+```
+
+Open http://localhost:8089 and start a controlled test. Stop the test before pushing traffic to a small EC2 instance.
+
 
 ## Author
 
-**Arslan Nagori**: [GitHub](https://github.com/ArslanNagori)
+**Arslan Nagori** — [GitHub](https://github.com/ArslanNagori)
 
-Built as a hands-on DevOps project to practise real deployment patterns on AWS.
+Built as a hands-on DevOps project to practice real deployment patterns on AWS.
